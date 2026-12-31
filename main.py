@@ -3,7 +3,7 @@ import logging
 from typing import Any, Dict, List
 import uuid
 import streamlit as st
-from backend.core import describe_failure, run_llm
+from backend.agent import describe_failure, run_llm
 
 logger = logging.getLogger(__name__)
 

@@ -39,7 +39,7 @@
 ```text
 ├── app.py                   # Main Streamlit web frontend & chat state management
 ├── backend/
-│   ├── core.py              # LangChain RAG agent implementation and retrieval logic
+│   ├── agent.py              # LangChain RAG agent implementation and retrieval logic
 │   └── ingestion.py         # Document parsing, chunking, embedding, and Pinecone indexing
 ├── USAP-Official-Rulebook.pdf # Local domain knowledge base document
 ├── .env                     # Environment secret key configuration

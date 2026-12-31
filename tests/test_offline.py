@@ -11,7 +11,7 @@ os.environ.setdefault("GEMINI_API_KEY", "test")
 os.environ.setdefault("PINECONE_API_KEY", "test")
 
 with patch("langchain_pinecone.PineconeVectorStore") as store:
-    from backend import core
+    from backend import agent as core
 
 
 class FakeModel(GenericFakeChatModel):

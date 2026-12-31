@@ -1,6 +1,6 @@
 # import necessary modules
 from dotenv import load_dotenv
-from backend.core import run_llm
+from backend.agent import run_llm
 
 # test if the source of the question is valid
 def test_valid_question_source() -> None:
