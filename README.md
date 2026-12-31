@@ -25,7 +25,7 @@
 - **[LangChain](https://www.langchain.com/):** Agent workflow creation, custom retrieval tools, and structured data handling.
 - **[LangGraph](https://www.langchain.com/langgraph):** Handles thread state persistence (`InMemorySaver`).
 - **[Google Gemini AI](https://deepmind.google/technologies/gemini/):**
-  - Model: `gemini-2.5-flash` for high-speed agent reasoning and generation.
+  - Model: `gemini-3.8-flash` for agent reasoning and generation, with `gemini-3.6-flash` and `gemini-3.5-flash-lite` as backups when it is busy.
   - Embeddings: `models/gemini-embedding-001` (configured to 1024 dimensions).
 
 ### **Vector DB & Data Processing**

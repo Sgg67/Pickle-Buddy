@@ -1,8 +1,11 @@
 # import necessary dependencies
+import logging
 from typing import Any, Dict, List
 import uuid
 import streamlit as st
-from backend.core import run_llm
+from backend.core import describe_failure, run_llm
+
+logger = logging.getLogger(__name__)
 
 # format the sources so they look presentable
 def _format_sources(context_docs: List[Any]) -> List[str]:
@@ -14,6 +17,14 @@ def _format_sources(context_docs: List[Any]) -> List[str]:
         # if the attribute exists assign metadata to the meta variable
         if(meta := (getattr(doc, "metadata", None) or {})) is not None
     ]
+
+# show each source once, web pages as links and documents as text
+def _show_sources(sources: List[str]) -> None:
+    if not sources:
+        return
+    with st.expander("Sources"):
+        for source in dict.fromkeys(sources):
+            st.markdown(f"- <{source}>" if source.startswith("http") else f"- {source}")
 
 st.set_page_config(page_title="Pickle Buddy", layout="centered")
 st.title("Pickle Buddy")
@@ -49,6 +60,7 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         # add the content to the screen
         st.markdown(msg["content"])
+        _show_sources(msg.get("sources", []))
 
 prompt = st.chat_input("Ask a question about Pickleball..")
 
@@ -76,6 +88,7 @@ if prompt:
 
                 # return the answer that the ai gives
                 st.markdown(answer)
+                _show_sources(sources)
 
                 # store all the session messages giving the ai context
                 st.session_state.messages.append(
@@ -83,4 +96,6 @@ if prompt:
                 )
         # otherwise return an error
         except Exception as e:
-            st.error("Failed to generate a response, try again later.")
+            # keep the full error in the app logs, and only show a plain message
+            logger.exception("Could not answer the question")
+            st.error(describe_failure(e))

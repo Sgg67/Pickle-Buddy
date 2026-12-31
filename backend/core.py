@@ -3,11 +3,11 @@ import os
 from typing import Any, Dict
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain.chat_models import init_chat_model
-from langchain.messages import ToolMessage
+from langchain.agents.middleware import ModelFallbackMiddleware
+from langchain.messages import HumanMessage, ToolMessage
 from langchain.tools import tool
 from langchain_pinecone import PineconeVectorStore
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langgraph.checkpoint.memory import InMemorySaver  
 
 
@@ -31,11 +31,22 @@ vectorstore = PineconeVectorStore(
     pinecone_api_key=os.environ.get("PINECONE_API_KEY")
 )
 
-model = init_chat_model("gemini-2.5-flash", model_provider="google_genai")
+# chat models in order of preference, the next one is used if a model is busy or fails
+MODEL_NAMES = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+
+model, *fallback_models = [
+    ChatGoogleGenerativeAI(
+        model=name,
+        google_api_key=os.environ.get("GEMINI_API_KEY"),
+        timeout=25,
+        max_retries=1,
+    )
+    for name in MODEL_NAMES
+]
 
 @tool(response_format="content_and_artifact")
 def retrieve_context(query: str):
-    """Retrieve relevant documentation to help answer user queries about LangChain"""
+    """Retrieve relevant documentation to help answer user queries about pickleball"""
 
     # Retrieve the top 4 most similar documents
     retrieved_docs = vectorstore.as_retriever(search_kwargs={"k": 5}).invoke(query)
@@ -51,6 +62,21 @@ def retrieve_context(query: str):
     return serialized, retrieved_docs
 
 
+# explain a failure in plain words without showing the raw error to the user
+def describe_failure(error: BaseException) -> str:
+    """Name the service that failed, so a problem can be fixed without guessing."""
+    text = f"{type(error).__module__} {type(error).__name__} {error}".lower()
+    if "pinecone" in text:
+        return "The pickleball document search is unavailable right now. Please try again later."
+    if any(sign in text for sign in ("api_key", "api key", "401", "403", "permission_denied")):
+        return "The AI service did not accept this app's key. Please try again later."
+    if any(sign in text for sign in ("429", "resource_exhausted", "quota")):
+        return "Pickle Buddy has reached its question limit for now. Please try again later."
+    if any(sign in text for sign in ("503", "504", "unavailable", "overloaded", "timeout", "timed out", "deadline")):
+        return "The AI service is busy right now. Please try again in a minute."
+    return "Failed to generate a response, try again later."
+
+
 # run the rag pipeline to answers users query's with context
 def run_llm(query: str, thread_id: str = "default_thread") -> Dict[str, Any]:
     """
@@ -60,14 +86,20 @@ def run_llm(query: str, thread_id: str = "default_thread") -> Dict[str, Any]:
     system_prompt = (
         "You are helpful AI assistant that answers questions about pickleball paddles, professional players, rules, shots, and best cities to play pickleball. "
         "You have access to a tool that retrieves relevant documentation. "
-        "Provide detailed, comprehensive explanations with code examples or bullet points where relevant. "
+        "Provide clear explanations with bullet points where relevant. "
         "Use the tool to find relevant information before answering questions. "
         "Always cite the most relevant sources you use in your answers at the end of the response. "
         "If you cannot find the answer in the retrieved documentation, say so."
     )
 
     # create an agent and provide it tools
-    agent = create_agent(model, tools=[retrieve_context], system_prompt=system_prompt, checkpointer=checkpointer)
+    agent = create_agent(
+        model,
+        tools=[retrieve_context],
+        system_prompt=system_prompt,
+        checkpointer=checkpointer,
+        middleware=[ModelFallbackMiddleware(*fallback_models)],
+    )
 
     # add the configurable thread id
     config = {"configurable": {"thread_id": thread_id}}
@@ -116,6 +148,9 @@ def run_llm(query: str, thread_id: str = "default_thread") -> Dict[str, Any]:
     context_docs = []
     # loop through the response messages
     for message in response["messages"]:
+        # a new question starts a new list, so only sources for this answer are kept
+            if isinstance(message, HumanMessage):
+                context_docs = []
         # if the message is a tool and the tagged attribute is artifact
             if isinstance(message, ToolMessage) and hasattr(message, "artifact"):
                 if isinstance(message.artifact, list):
