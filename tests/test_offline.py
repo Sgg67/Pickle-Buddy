@@ -59,3 +59,8 @@ def test_sources_belong_to_the_latest_answer(monkeypatch):
 ])
 def test_failures_are_explained(message, expected):
     assert expected in core.describe_failure(RuntimeError(message))
+
+
+def test_key_failures_say_why():
+    error = RuntimeError("403 PERMISSION_DENIED. Your API key was reported as leaked.")
+    assert "leaked" in core.describe_failure(error)

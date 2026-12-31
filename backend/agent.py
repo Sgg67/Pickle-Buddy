@@ -14,6 +14,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 # load env variables
 load_dotenv()
 
+# remember which keys this module was loaded with, main.py reloads it when they change
+LOADED_KEYS = (os.environ.get("GEMINI_API_KEY"), os.environ.get("PINECONE_API_KEY"))
+
 # intialize checkpoint saver globally
 checkpointer=InMemorySaver()
 
@@ -69,7 +72,17 @@ def describe_failure(error: BaseException) -> str:
     if "pinecone" in text:
         return "The pickleball document search is unavailable right now. Please try again later."
     if any(sign in text for sign in ("api_key", "api key", "401", "403", "permission_denied")):
-        return "The AI service did not accept this app's key. Please try again later."
+        reasons = {
+            "leaked": "it was reported as leaked",
+            "expired": "it has expired",
+            "not valid": "it is not valid",
+            "suspended": "its project is suspended",
+            "blocked": "its restrictions block this service",
+            "has not been used": "the Gemini API is not turned on for its project",
+            "denied access": "its project was denied access",
+        }
+        reason = next((why for sign, why in reasons.items() if sign in text), "access was refused")
+        return f"The AI service did not accept this app's key: {reason}. Please try again later."
     if any(sign in text for sign in ("429", "resource_exhausted", "quota")):
         return "Pickle Buddy has reached its question limit for now. Please try again later."
     if any(sign in text for sign in ("503", "504", "unavailable", "overloaded", "timeout", "timed out", "deadline")):

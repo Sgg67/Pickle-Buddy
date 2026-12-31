@@ -1,9 +1,21 @@
 # import necessary dependencies
+import importlib
 import logging
+import os
 from typing import Any, Dict, List
 import uuid
 import streamlit as st
-from backend.agent import describe_failure, run_llm
+from backend import agent
+
+# the agent keeps its keys from when it was loaded, so load it again if a key in the
+# app's secrets has changed
+try:
+    st.secrets.to_dict()
+except FileNotFoundError:
+    pass
+KEYS = (os.environ.get("GEMINI_API_KEY"), os.environ.get("PINECONE_API_KEY"))
+if getattr(agent, "LOADED_KEYS", None) != KEYS:
+    agent = importlib.reload(agent)
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +91,7 @@ if prompt:
             # while the ai is retrieving the answer have a spinner on the screen and say the chat bot is generating the answer
             with st.spinner("Retrieving docs about pickleball and generating answer"):
                 # get the result as a dictionary
-                result: Dict[str, Any] = run_llm(prompt, thread_id=st.session_state.get("session_id", f"session"))
+                result: Dict[str, Any] = agent.run_llm(prompt, thread_id=st.session_state.get("session_id", f"session"))
                 # get the answer if it exists otherwise return that no answer exists in the documents
                 answer = str(result.get("answer", "")).strip() or "(No answer returned.)"
                 # format the sources
@@ -98,4 +110,4 @@ if prompt:
         except Exception as e:
             # keep the full error in the app logs, and only show a plain message
             logger.exception("Could not answer the question")
-            st.error(describe_failure(e))
+            st.error(agent.describe_failure(e))
